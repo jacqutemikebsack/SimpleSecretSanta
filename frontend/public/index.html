@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta http-equiv="Cross-Origin-Opener-Policy" content="same-origin" />
+    <meta http-equiv="Cross-Origin-Embedder-Policy" content="require-corp" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>🎄 Secret Santa — FHEVM</title>
+    <style>
+      :root{
+        --bg:#0b0f14;          /* night */
+        --bg2:#0e1a1a;         /* pine */
+        --glass:rgba(255,255,255,.08);
+        --stroke:rgba(255,255,255,.14);
+        --txt:#f2f6ff;
+        --muted:rgba(242,246,255,.75);
+        --cran:#f05a7a;        /* cranberry */
+        --pine:#58d68d;        /* pine green */
+        --gold:#ffd166;        /* warm gold */
+        --radius:20px;
+        --shadow:0 22px 60px rgba(0,0,0,.35)
+      }
+      *{margin:0;padding:0;box-sizing:border-box}
+      html,body{height:100%}
+      body{
+        font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Inter",sans-serif;
+        color:var(--txt);
+        background:
+          radial-gradient(1200px 800px at -10% -20%, rgba(240,90,122,.12), transparent 55%),
+          radial-gradient(900px 600px at 120% 20%, rgba(88,214,141,.10), transparent 60%),
+          linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+      }
+      .container{max-width:860px;margin:0 auto;padding:28px 16px 64px}
+      header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+      .brand{display:flex;align-items:center;gap:10px}
+      .brand h1{font-weight:900;font-size:clamp(20px,3.6vw,30px);letter-spacing:.3px}
+      .badge{padding:6px 10px;border-radius:999px;background:linear-gradient(90deg, rgba(240,90,122,.18), rgba(88,214,141,.18));border:1px solid var(--stroke);font-size:12px;color:var(--muted)}
+      .btn{appearance:none;border:0;cursor:pointer;padding:12px 16px;border-radius:12px;color:#0b0f14;font-weight:800;letter-spacing:.2px;background:linear-gradient(135deg,var(--gold),#ffe8a1);box-shadow:var(--shadow);transition:transform .18s ease}
+      .btn.mint{background:linear-gradient(135deg,#8bffd0,var(--pine));color:#052417}
+      .btn.warn{background:linear-gradient(135deg,#ffc480,var(--gold));color:#2b1b00}
+      .btn.danger{background:linear-gradient(135deg,#ff8a8a,#ff6b6b);color:#fff}
+      .btn:disabled{opacity:.55;cursor:not-allowed}
+      .btn:not(:disabled):hover{transform:translateY(-2px)}
+      .card{background:var(--glass);border:1px solid var(--stroke);border-radius:var(--radius);box-shadow:var(--shadow);backdrop-filter:blur(16px);padding:18px}
+      .row{display:flex;gap:10px;flex-wrap:wrap}
+      .grid{display:grid;grid-template-columns:1fr;gap:16px}
+      @media(min-width:880px){.grid{grid-template-columns:1fr 1fr}}
+      label{display:block;margin:8px 0 6px;color:var(--muted);font-size:13px}
+      input[type="text"]{width:100%;padding:12px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.05);color:var(--txt);font-size:15px;outline:none}
+      .status{margin:12px 0;padding:12px;border-radius:12px;border:1px dashed var(--stroke);color:var(--muted)}
+      .list{margin-top:8px;padding:12px;border-radius:12px;border:1px solid var(--stroke);background:rgba(255,255,255,.04);max-height:220px;overflow:auto}
+      .result{margin-top:8px;padding:14px;border-radius:12px;border:1px solid var(--stroke);text-align:center;font-weight:900;color:var(--pine)}
+      .loading{position:relative}
+      .loading::after{content:"";position:absolute;right:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin 1s linear infinite}
+      @keyframes spin{to{transform:translateY(-50%) rotate(1turn)}}
+      .mono{font-family:"Fira Code",Consolas,monospace}
+      .hidden{display:none!important}
+      /* festive divider */
+      .divider{height:1px;background:linear-gradient(90deg,transparent, rgba(240,90,122,.5), rgba(255,209,102,.6), rgba(88,214,141,.5), transparent);margin:10px 0}
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <div class="brand">
+          <div class="badge">ZAMA FHEVM</div>
+          <h1>🎄 Secret Santa</h1>
+        </div>
+        <button id="connect" class="btn">🔗 Connect Wallet</button>
+      </header>
+
+      <div class="grid">
+        <!-- Left: join & decrypt -->
+        <div class="card">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <div class="mono" id="chainPill">Sepolia</div>
+            <div class="mono" id="addrPill">–</div>
+          </div>
+          <div class="status" id="status">Waiting for connection…</div>
+
+          <label>Your name</label>
+          <input type="text" id="name" placeholder="e.g., Alice" disabled />
+          <div class="row">
+            <button id="btnRegister" class="btn mint" disabled>📝 Register</button>
+            <button id="btnMyRecipient" class="btn" disabled>🔐 Get My Recipient</button>
+          </div>
+          <div class="divider"></div>
+          <div id="myResult" class="result"></div>
+        </div>
+
+        <!-- Right: OWNER PANEL (hidden for non‑owner) -->
+        <div id="ownerCard" class="card hidden">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <div class="mono">Contract: <span id="ctrPill"></span></div>
+            <div class="mono" id="ownerPill">Owner: –</div>
+          </div>
+
+          <div class="row" style="margin-top:8px">
+            <button id="btnRefresh" class="btn">🔄 Refresh List</button>
+            <button id="btnClose" class="btn warn" disabled>🔒 Close Registration</button>
+            <button id="btnDraw" class="btn" disabled>🎲 Draw</button>
+          </div>
+
+          <div class="list" id="listBox"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Zama Relayer SDK -->
+    <script type="module" crossorigin src="https://cdn.zama.ai/relayer-sdk-js/0.1.2/relayer-sdk-js.js"></script>
+    <!-- Ethers v6 -->
+    <script type="module" crossorigin src="https://cdn.jsdelivr.net/npm/ethers@6.15.0/+esm"></script>
+
+    <script type="module" crossorigin src="https://cdn.zama.ai/relayer-sdk-js/0.1.2/relayer-sdk-js.js"></script>
+    <!-- Ethers v6 -->
+    <script type="module" crossorigin src="https://cdn.jsdelivr.net/npm/ethers@6.15.0/+esm"></script>
+
+    <script type="module">
+      // ASCII-only script (sanitized) to avoid encoding surprises
+      import { BrowserProvider, Contract } from "https://cdn.jsdelivr.net/npm/ethers@6.15.0/+esm";
+      import { initSDK, createInstance, SepoliaConfig } from "https://cdn.zama.ai/relayer-sdk-js/0.1.2/relayer-sdk-js.js";
+
+      const $ = (id) => document.getElementById(id);
+      const connectBtn = $("connect");
+      const statusEl = $("status");
+      const nameInput = $("name");
+      const btnRegister = $("btnRegister");
+      const btnMyRecipient = $("btnMyRecipient");
+      const btnRefresh = $("btnRefresh");
+      const btnClose = $("btnClose");
+      const btnDraw = $("btnDraw");
+      const myResult = $("myResult");
+      const listBox = $("listBox");
+      const chainPill = $("chainPill");
+      const addrPill = $("addrPill");
+      const ownerPill = $("ownerPill");
+      const ctrPill = $("ctrPill");
+      const ownerCard = $("ownerCard");
+
+      // CONFIG
+      const CONTRACT_ADDRESS = "0x0c82976E9e1Afe91FEF434dB18f88af8Db02292C";
+      const KMS_ADDRESS      = "0x1364cBBf2cDF5032C47d8226a6f6FBD2AFCDacAC";
+      const RELAYER_URL      = "https://relayer.testnet.zama.cloud";
+      const GATEWAY_URL      = "https://gateway.sepolia.zama.ai/";
+
+      // ABI
+      const abi = [
+        { inputs: [{name:"name",type:"string"}], name:"register", outputs:[], stateMutability:"nonpayable", type:"function" },
+        { inputs: [], name:"closeRegistration", outputs: [], stateMutability:"nonpayable", type:"function" },
+        { inputs: [], name:"draw", outputs: [], stateMutability:"nonpayable", type:"function" },
+        { inputs: [], name:"getParticipants", outputs: [ {name:"addrs", type:"address[]"}, {name:"names", type:"string[]"} ], stateMutability:"view", type:"function" },
+        { inputs: [], name:"getMyRecipientHandle", outputs: [{type:"bytes32"}], stateMutability:"view", type:"function" },
+        { inputs: [{name:"user", type:"address"}], name:"isRegistered", outputs: [{type:"bool"}], stateMutability:"view", type:"function" },
+        { inputs: [], name:"registrationOpen", outputs: [{type:"bool"}], stateMutability:"view", type:"function" },
+        { inputs: [], name:"drawn", outputs: [{type:"bool"}], stateMutability:"view", type:"function" },
+        { inputs: [], name:"owner", outputs: [{type:"address"}], stateMutability:"view", type:"function" },
+        { inputs: [], name:"version", outputs: [{type:"string"}], stateMutability:"view", type:"function" }
+      ];
+
+      // STATE & utils
+      let provider, signer, user, relayer, santa;
+      const SEPOLIA_HEX = "0xaa36a7"; const SEPOLIA_BIG = 11155111n;
+      let STEP = 0; const log = (m, x) => { const ts = new Date().toLocaleTimeString(); if (x !== undefined) console.log("["+(++STEP)+"] "+ts+" :: "+m, x); else console.log("["+(++STEP)+"] "+ts+" :: "+m); };
+      const setStatus = (t) => { statusEl.textContent = t; log("STATUS => "+t); };
+      const setLoading = (el, on) => el.classList.toggle('loading', !!on);
+      const ZERO32 = /^0x0{64}$/i;
+
+      function renderList(addrs, names){
+        if (!addrs || !addrs.length) { listBox.textContent = "No participants yet"; return; }
+        const rows = addrs.map((a,i)=> i+". "+names[i]+" — "+a.slice(0,6)+"…"+a.slice(-4));
+        listBox.innerHTML = '<pre class="mono">'+rows.join('\n')+'</pre>';
+      }
+
+      async function ensureSepolia(){
+        if (!window.ethereum) throw new Error("MetaMask not found");
+        const id = await window.ethereum.request({ method:"eth_chainId" });
+        log("chainId:", id);
+        if (BigInt(id) !== SEPOLIA_BIG) {
+          try{ await window.ethereum.request({ method:"wallet_switchEthereumChain", params:[{ chainId: SEPOLIA_HEX }] }); }
+          catch(e){ if (e && e.code===4902) { await window.ethereum.request({ method:"wallet_addEthereumChain", params:[{ chainId: SEPOLIA_HEX, chainName:"Sepolia", nativeCurrency:{ name:"SepoliaETH", symbol:"SEP", decimals:18 }, rpcUrls:["https://sepolia.infura.io/v3/"], blockExplorerUrls:["https://sepolia.etherscan.io"] }]}); } else { throw e; } }
+        }
+      }
+      if (window.ethereum && window.ethereum.on) { window.ethereum.on("chainChanged", () => window.location.reload()); window.ethereum.on("accountsChanged", () => window.location.reload()); }
+
+      async function refreshOwnerPanel(){
+        const [own, open, wasDrawn, pair] = await Promise.all([
+          santa.owner(), santa.registrationOpen(), santa.drawn(), santa.getParticipants()
+        ]);
+        const addrs = pair[0], names = pair[1];
+        const isOwner = own.toLowerCase() === user.toLowerCase();
+        ownerPill.textContent = "Owner: "+own.slice(0,6)+"…"+own.slice(-4);
+        ctrPill.textContent = CONTRACT_ADDRESS.slice(0,8) + "…" + CONTRACT_ADDRESS.slice(-4);
+        ownerCard.classList.toggle('hidden', !isOwner);
+        if (isOwner){
+          renderList(addrs, names);
+          btnClose.disabled = !open;
+          btnDraw.disabled  = open || wasDrawn || addrs.length < 2;
+        }
+      }
+
+      // CONNECT
+      async function connect(){
+        setLoading(connectBtn, true);
+        try{
+          await ensureSepolia();
+          provider = new BrowserProvider(window.ethereum);
+          await provider.send("eth_requestAccounts", []);
+          signer = await provider.getSigner();
+          user = await signer.getAddress();
+          const net = await provider.getNetwork();
+          chainPill.textContent = "Sepolia ("+net.chainId.toString()+")";
+          addrPill.textContent = user.slice(0,6)+"…"+user.slice(-4);
+          setStatus("Connected: "+user.slice(0,6)+"…"+user.slice(-4));
+
+          await initSDK();
+          const cfg = { ...SepoliaConfig, network: window.ethereum, relayerUrl: RELAYER_URL, gatewayUrl: GATEWAY_URL, debug:true };
+          const kmsCode = await provider.getCode(KMS_ADDRESS); if (kmsCode === "0x") throw new Error("KMS not found");
+          const ctrCode = await provider.getCode(CONTRACT_ADDRESS); if (ctrCode === "0x") throw new Error("Contract not found");
+          relayer = await createInstance(cfg); log("Relayer ready");
+
+          santa = new Contract(CONTRACT_ADDRESS, abi, signer);
+          nameInput.disabled = false; btnRegister.disabled = false; btnMyRecipient.disabled = false;
+          await refreshOwnerPanel();
+
+          connectBtn.disabled = true; connectBtn.textContent = "Connected";
+        }catch(e){ console.error(e); setStatus("ERROR: "+(e && e.message ? e.message : String(e))); }
+        finally{ setLoading(connectBtn, false); }
+      }
+      connectBtn.addEventListener('click', connect);
+
+      // REGISTER
+      document.getElementById('btnRegister').addEventListener('click', async () => {
+        try{
+          const name = nameInput.value.trim();
+          if (!name || name.length>64) throw new Error('Name 1..64 chars');
+          setLoading(btnRegister, true); setStatus('Registering...');
+          const tx = await santa.register(name, { gasLimit: 300000 });
+          log('register tx', tx.hash);
+          await tx.wait(); setStatus('Registered'); await refreshOwnerPanel();
+        }catch(e){ console.error(e); setStatus('ERROR: '+(e && e.message ? e.message : String(e))); }
+        finally{ setLoading(btnRegister, false); }
+      });
+
+      // OWNER
+      btnRefresh.addEventListener('click', async () => {
+        try{ await refreshOwnerPanel(); }
+        catch(e){ console.error(e); setStatus('ERROR: '+(e && e.message ? e.message : String(e))); }
+      });
+      btnClose.addEventListener('click', async () => {
+        try{ setLoading(btnClose,true); setStatus('Closing registration...'); const tx = await santa.closeRegistration({ gasLimit: 200000 }); log('close tx', tx.hash); await tx.wait(); setStatus('Registration closed'); await refreshOwnerPanel(); }
+        catch(e){ console.error(e); setStatus('ERROR: '+(e && e.message ? e.message : String(e))); }
+        finally{ setLoading(btnClose,false); }
+      });
+      btnDraw.addEventListener('click', async () => {
+        try{ setLoading(btnDraw,true); setStatus('Drawing...'); const tx = await santa.draw({ gasLimit: 3000000 }); log('draw tx', tx.hash); await tx.wait(); setStatus('Draw completed'); await refreshOwnerPanel(); }
+        catch(e){ console.error(e); setStatus('ERROR: '+(e && e.message ? e.message : String(e))); }
+        finally{ setLoading(btnDraw,false); }
+      });
+
+      // DECRYPT MINE
+      btnMyRecipient.addEventListener('click', async () => {
+        try{
+          setLoading(btnMyRecipient, true); setStatus('Fetching my handle...');
+          const handle = await santa.getMyRecipientHandle();
+          log('handle', handle);
+          if (!handle || ZERO32.test(handle)) { myResult.textContent = '-- Not available yet (not drawn or not registered) --'; return; }
+
+          const pair = await santa.getParticipants();
+          const names = pair[1];
+
+          const kp = await relayer.generateKeypair();
+          const startTs = Math.floor(Date.now()/1000).toString();
+          const days = '7';
+          const eip712 = relayer.createEIP712(kp.publicKey, [CONTRACT_ADDRESS], startTs, days);
+          const sig = await signer.signTypedData(
+            eip712.domain,
+            { UserDecryptRequestVerification: eip712.types.UserDecryptRequestVerification },
+            eip712.message
+          );
+          setStatus('Decrypting...');
+          const out = await relayer.userDecrypt(
+            [{ handle, contractAddress: CONTRACT_ADDRESS }],
+            kp.privateKey, kp.publicKey,
+            sig.replace('0x',''),
+            [CONTRACT_ADDRESS], user,
+            startTs, days
+          );
+          log('userDecrypt', out);
+          const value = out[handle];
+          const idx = Number(typeof value === 'bigint' ? value : Number(value));
+          const name = (idx >=0 && idx < names.length) ? names[idx] : '(index out of range)';
+          myResult.textContent = 'Your recipient -> #'+idx+' '+name;
+          setStatus('Decrypted');
+        }catch(e){ console.error(e); setStatus('ERROR: '+(e && e.message ? e.message : String(e))); }
+        finally{ setLoading(btnMyRecipient, false); }
+      });
+    </script>
+  </body>
+</html>
